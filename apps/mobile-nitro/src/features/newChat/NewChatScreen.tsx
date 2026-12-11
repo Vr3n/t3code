@@ -25,6 +25,7 @@ import { readEnvironmentReady } from "../../state/threadOutbox.ts";
 import {
   type NewChatDraft,
   newChatDraftAtom,
+  resetNewChat,
   startNewChat,
   updateNewChat,
 } from "../../state/newChat.ts";
@@ -258,14 +259,15 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     if (result.failure !== null) return result.failure;
     if (result.queued || environmentId === null) {
       navigation.goBack();
-      return null;
+    } else {
+      navigation.replace("Thread", {
+        environmentId,
+        threadId: draft.threadId,
+        title: text.split("\n")[0]!.slice(0, 60) || mNow(msg("New thread")),
+        subtitle: isScratchDraft ? mNow(msg("No project")) : (project?.title ?? ""),
+      });
     }
-    navigation.replace("Thread", {
-      environmentId,
-      threadId: draft.threadId,
-      title: text.split("\n")[0]!.slice(0, 60) || mNow(msg("New thread")),
-      subtitle: isScratchDraft ? mNow(msg("No project")) : (project?.title ?? ""),
-    });
+    resetNewChat(draft);
     return null;
   };
 

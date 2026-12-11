@@ -217,22 +217,16 @@ function replaceChat(messageId: MessageId, change: (chat: QueuedNewChat) => Queu
   return setOutbox(chats);
 }
 
-type Outcome =
-  | { readonly _tag: "Delivered" }
-  | { readonly _tag: "Failed"; readonly message: string };
-const waiters = new Map<MessageId, (outcome: Outcome | { readonly _tag: "Queued" }) => void>();
 const attempts = new Map<MessageId, number>();
 const inFlight = new Set<MessageId>();
 
-function settle(messageId: MessageId, outcome: Outcome | { readonly _tag: "Queued" }) {
-  waiters.get(messageId)?.(outcome);
-  waiters.delete(messageId);
-}
+/** Chats the server has taken this session; their thread may subscribe to its detail. */
+const deliveredAtom = Atom.make<MessageIdSet>({}).pipe(Atom.keepAlive);
 
 function finish(chat: QueuedNewChat) {
   attempts.delete(chat.messageId);
   discardAttachmentFiles(chat.attachments);
-  settle(chat.messageId, { _tag: "Delivered" });
+  toggle(deliveredAtom, chat.messageId, true);
   return replaceChat(chat.messageId, () => null);
 }
 
@@ -240,17 +234,11 @@ function scheduleRetry(chat: QueuedNewChat) {
   const attempt = (attempts.get(chat.messageId) ?? 0) + 1;
   attempts.set(chat.messageId, attempt);
   toggle(retryingAtom, chat.messageId, true);
-  settle(chat.messageId, { _tag: "Queued" });
   setTimeout(() => toggle(retryingAtom, chat.messageId, false), threadOutboxRetryDelayMs(attempt));
 }
 
 function fail(chat: QueuedNewChat, message: string) {
   attempts.delete(chat.messageId);
-  // A send the composer is waiting on goes back to it instead of staying listed.
-  if (waiters.has(chat.messageId)) {
-    settle(chat.messageId, { _tag: "Failed", message });
-    return replaceChat(chat.messageId, () => null);
-  }
   return replaceChat(chat.messageId, (current) => ({ ...current, failure: message }));
 }
 
@@ -426,24 +414,41 @@ export function startThreadOutbox(): Promise<void> {
   return started;
 }
 
-/**
- * Saves the chat, then resolves once the server has it, or refused it while the caller waited
- * (the chat is then dropped so the caller can restore its draft), or `Queued` when it will go
- * later and stays listed.
- */
-export async function enqueueNewChat(
-  chat: QueuedNewChat,
-): Promise<Outcome | { readonly _tag: "Queued" }> {
+/** Saves the chat; `queued` when its environment cannot take it now, so it waits listed as Unsent. */
+export async function enqueueNewChat(chat: QueuedNewChat): Promise<{ readonly queued: boolean }> {
   await startThreadOutbox();
-  if (!readEnvironmentReady(chat.environmentId)) {
-    await setOutbox([...readOutbox(), chat]);
-    return { _tag: "Queued" };
-  }
-  const outcome = new Promise<Outcome | { readonly _tag: "Queued" }>((resolve) =>
-    waiters.set(chat.messageId, resolve),
-  );
   await setOutbox([...readOutbox(), chat]);
-  return outcome;
+  return { queued: !readEnvironmentReady(chat.environmentId) };
+}
+
+/**
+ * A new thread's first message while the outbox holds it (`sending` or refused with `failure`),
+ * then once the server took it (`delivered`). Its detail must not subscribe before delivery: an
+ * early not-found marks the thread deleted.
+ */
+export type ThreadLaunch =
+  | { readonly _tag: "sending"; readonly chat: QueuedNewChat }
+  | { readonly _tag: "delivered" }
+  | null;
+
+export const threadLaunchAtom = Atom.family((messageId: MessageId) =>
+  Atom.make((get): ThreadLaunch => {
+    if (get(deliveredAtom)[messageId] === true) return { _tag: "delivered" };
+    const chat = get(threadOutboxAtom).find((entry) => entry.messageId === messageId);
+    return chat === undefined ? null : { _tag: "sending", chat };
+  }),
+);
+
+/** The outbox chat that creates `threadId`, if one is waiting. */
+export function readQueuedChatFor(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+): QueuedNewChat | null {
+  return (
+    readOutbox().find(
+      (chat) => chat.environmentId === environmentId && chat.threadId === threadId,
+    ) ?? null
+  );
 }
 
 /** Sends a refused chat again. */

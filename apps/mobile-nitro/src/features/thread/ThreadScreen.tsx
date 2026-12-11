@@ -43,6 +43,7 @@ import {
   type ThreadFeedEntry,
   type WorkRowCopyCoordinator,
   threadFeedRunIsUnsettled,
+  type LocalThreadMessage,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
   AuthOrchestrationOperateScope,
@@ -93,6 +94,11 @@ import {
 import { shellEnvironment } from "../../state/shell.ts";
 import { resumeThreadRun, stopThread, useThreadRunControls } from "../../state/threadRun.ts";
 import {
+  type QueuedNewChat,
+  readQueuedChatFor,
+  threadLaunchAtom,
+} from "../../state/threadOutbox.ts";
+import {
   composerSettingsAtom,
   environmentProjects,
   environmentThreadDetails,
@@ -135,6 +141,7 @@ import { Composer, insertComposerCitation } from "./Composer.tsx";
 import { useThreadContentInsets, useTimelineEmbedWidth } from "./embedWidth.ts";
 import { GitOverviewScreen } from "./git/GitOverviewScreen.tsx";
 import { useThreadGitMenu } from "./git/useThreadGitMenu.ts";
+import { LaunchingThreadScreen, launchMessage } from "./LaunchingThreadScreen.tsx";
 import { LinkedThreadScreen } from "./LinkedThreadScreen.tsx";
 import { ProviderSubagentBar } from "./ProviderSubagentBar.tsx";
 import { PendingApprovalCard, PendingUserInputCard } from "./RequestCards.tsx";
@@ -352,7 +359,56 @@ function useSyncingMessages(threadRef: ScopedThreadRef, hasDetail: boolean) {
   return checkingIn && shown;
 }
 
-export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspectorPreviewProps }) {
+type ThreadScreenProps = { readonly inspectorPreview?: ThreadInspectorPreviewProps };
+
+export function ThreadScreen(props?: ThreadScreenProps) {
+  const routeParams = useRoute().params as DetailRoutes["Thread"];
+  const params = props?.inspectorPreview ?? routeParams;
+  // Read once: only a thread opened while the outbox holds its creating chat waits for delivery.
+  const [launched] = useState(() => readQueuedChatFor(params.environmentId, params.threadId));
+  return launched === null ? (
+    <ThreadScreenContent {...props} launchMessage={null} />
+  ) : (
+    <LaunchedThreadScreen {...props} launched={launched} params={params} />
+  );
+}
+
+function LaunchedThreadScreen(
+  props: ThreadScreenProps & {
+    readonly launched: QueuedNewChat;
+    readonly params: DetailRoutes["Thread"];
+  },
+) {
+  const { launched, params } = props;
+  const launch = useAtomValue(threadLaunchAtom(launched.messageId));
+  const [message] = useState(() => launchMessage(launched));
+  const [threadRef] = useState<ScopedThreadRef>(() => ({
+    environmentId: params.environmentId,
+    threadId: params.threadId,
+  }));
+  if (launch?._tag === "delivered") {
+    return (
+      <ThreadScreenContent inspectorPreview={props.inspectorPreview} launchMessage={message} />
+    );
+  }
+  // A deleted chat leaves `launch` null while its screen closes.
+  return (
+    <LaunchingThreadScreen
+      threadRef={threadRef}
+      chat={launch?.chat ?? launched}
+      message={message}
+      title={params.title}
+      subtitle={params.subtitle}
+    />
+  );
+}
+
+function ThreadScreenContent(
+  props: ThreadScreenProps & {
+    /** A new thread's first message, anchored until the server's copy loads. */
+    readonly launchMessage: LocalThreadMessage | null;
+  },
+) {
   const theme = useTheme();
   const insets = useSafeArea("bottom");
   const contentSides = useThreadContentInsets();
@@ -1099,6 +1155,14 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       };
     }, [projection]);
 
+  // Until any user message loads; a long thread's first one may lie before the loaded window.
+  const anchoredMessages = useMemo(
+    () =>
+      props.launchMessage === null || items.some((row) => row.item.type === "user_message")
+        ? undefined
+        : [props.launchMessage],
+    [props.launchMessage, items],
+  );
   const userMessages = useMemo(
     () =>
       items.flatMap((row) =>
@@ -1158,6 +1222,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   // The native List owns its rows outside React; the feed builder reuses its unchanged prefix.
   useEffect(() => {
     const feed = buildThreadFeed(items, {
+      ...(anchoredMessages === undefined ? {} : { anchoredMessages }),
       ...(projection ? { attempts: projection.attempts, nodes: projection.nodes } : {}),
       cache: feedCache,
       resolve: m,
@@ -1330,6 +1395,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     }
   }, [
     activeWorkStartedAt,
+    anchoredMessages,
     embedWidth,
     expandedGroups,
     expandedRows,
@@ -1523,6 +1589,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           />
           {timeline}
           {items.length === 0 &&
+          props.launchMessage === null &&
           !preparingWorktree &&
           worktreeSetupProps === null &&
           activeWorkStartedAt === null &&

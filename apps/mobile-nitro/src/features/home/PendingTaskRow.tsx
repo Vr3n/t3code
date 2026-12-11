@@ -45,7 +45,11 @@ async function confirmDelete(task: PendingTask): Promise<boolean> {
   }
 }
 
-async function openTask(task: PendingTask, environmentLabel: string | null) {
+/** The pending task's Retry and Delete choices; resolves true when it was deleted. */
+export async function openPendingTask(
+  task: PendingTask,
+  environmentLabel: string | null,
+): Promise<boolean> {
   if (task.failure !== undefined) {
     const index = await showAlert(mNow(msg("Could not start thread")), task.failure, [
       { title: mNow(msg("Cancel")), style: "cancel" },
@@ -55,9 +59,9 @@ async function openTask(task: PendingTask, environmentLabel: string | null) {
       },
       { title: mNow(msg("Retry")) },
     ]);
-    if (index === 1) await confirmDelete(task);
+    if (index === 1) return confirmDelete(task);
     if (index === 2) await retryQueuedChat(task.messageId);
-    return;
+    return false;
   }
   const index = await showAlert(
     task.title,
@@ -72,7 +76,7 @@ async function openTask(task: PendingTask, environmentLabel: string | null) {
       },
     ],
   );
-  if (index === 1) await confirmDelete(task);
+  return index === 1 && (await confirmDelete(task));
 }
 
 /** apps/mobile's "Unsent" divider above the first pending task. */
@@ -148,7 +152,7 @@ export function PendingTaskRow(props: {
   const titleInset = project === null ? 0 : PROJECT_ICON_SIZE + 8;
   const row = (
     <Pressable
-      onPress={() => void openTask(task, props.environmentLabel)}
+      onPress={() => void openPendingTask(task, props.environmentLabel)}
       style={sidebarPane ? rowStyles.sidebarBg : rowStyles.screenBg}
     >
       <View
