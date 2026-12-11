@@ -3,7 +3,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { ArrowUpRightIcon, GitForkIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, SplitIcon, XIcon } from "lucide-react";
 
 import { ComposerHandleContext } from "~/composerHandleContext";
 import type { SideChatParentPanel } from "~/lib/sideChatPane";
@@ -52,7 +52,7 @@ export function ProjectGraphChatPanel(props: {
               }
               className="mt-0.5 flex max-w-full cursor-pointer items-center gap-1 truncate text-2xs text-muted-foreground hover:text-foreground"
             >
-              <GitForkIcon className="size-3 shrink-0" aria-hidden />
+              <SplitIcon className="size-3 shrink-0" aria-hidden />
               <span className="truncate">
                 <T>Forked from</T> {parentThread.title}
               </span>
@@ -66,13 +66,13 @@ export function ProjectGraphChatPanel(props: {
               size="xs"
               variant="outline"
               onClick={() => props.onRequestFork(thread)}
-              aria-label={gt`Fork from a reply`}
+              aria-label={gt`Fork from a prompt or reply`}
             />
           }
           label={gt`Choose a prompt or reply to fork from`}
           side="bottom"
         >
-          <GitForkIcon className="size-3" aria-hidden />
+          <SplitIcon className="size-3" aria-hidden />
           <T>Fork</T>
         </SharedTooltipTrigger>
 

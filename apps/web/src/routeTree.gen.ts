@@ -22,7 +22,7 @@ import { Route as ChatWorkflowsRouteImport } from './routes/_chat.workflows'
 import { Route as ChatUsageRouteImport } from './routes/_chat.usage'
 import { Route as ChatSettingsRouteImport } from './routes/_chat.settings'
 import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-requests'
-import { Route as ChatProjectGraphRouteImport } from './routes/_chat.project-graph'
+import { Route as ChatPromptGraphRouteImport } from './routes/_chat.prompt-graph'
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
 import { Route as ChatIssuesRouteImport } from './routes/_chat.issues'
 import { Route as ThreadsEnvironmentIdThreadIdRouteImport } from './routes/threads.$environmentId.$threadId'
@@ -122,9 +122,9 @@ const ChatPullRequestsRoute = ChatPullRequestsRouteImport.update({
   path: '/pull-requests',
   getParentRoute: () => ChatRoute,
 } as any)
-const ChatProjectGraphRoute = ChatProjectGraphRouteImport.update({
-  id: '/project-graph',
-  path: '/project-graph',
+const ChatPromptGraphRoute = ChatPromptGraphRouteImport.update({
+  id: '/prompt-graph',
+  path: '/prompt-graph',
   getParentRoute: () => ChatRoute,
 } as any)
 const ChatNewRoute = ChatNewRouteImport.update({
@@ -317,7 +317,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/issues': typeof ChatIssuesRoute
   '/new': typeof ChatNewRoute
-  '/project-graph': typeof ChatProjectGraphRoute
+  '/prompt-graph': typeof ChatPromptGraphRoute
   '/pull-requests': typeof ChatPullRequestsRoute
   '/settings': typeof ChatSettingsRouteWithChildren
   '/usage': typeof ChatUsageRoute
@@ -365,7 +365,7 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/issues': typeof ChatIssuesRoute
   '/new': typeof ChatNewRoute
-  '/project-graph': typeof ChatProjectGraphRoute
+  '/prompt-graph': typeof ChatPromptGraphRoute
   '/pull-requests': typeof ChatPullRequestsRoute
   '/settings': typeof ChatSettingsRouteWithChildren
   '/usage': typeof ChatUsageRoute
@@ -416,7 +416,7 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/_chat/issues': typeof ChatIssuesRoute
   '/_chat/new': typeof ChatNewRoute
-  '/_chat/project-graph': typeof ChatProjectGraphRoute
+  '/_chat/prompt-graph': typeof ChatPromptGraphRoute
   '/_chat/pull-requests': typeof ChatPullRequestsRoute
   '/_chat/settings': typeof ChatSettingsRouteWithChildren
   '/_chat/usage': typeof ChatUsageRoute
@@ -468,7 +468,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/issues'
     | '/new'
-    | '/project-graph'
+    | '/prompt-graph'
     | '/pull-requests'
     | '/settings'
     | '/usage'
@@ -516,7 +516,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/issues'
     | '/new'
-    | '/project-graph'
+    | '/prompt-graph'
     | '/pull-requests'
     | '/settings'
     | '/usage'
@@ -566,7 +566,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/_chat/issues'
     | '/_chat/new'
-    | '/_chat/project-graph'
+    | '/_chat/prompt-graph'
     | '/_chat/pull-requests'
     | '/_chat/settings'
     | '/_chat/usage'
@@ -712,11 +712,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatPullRequestsRouteImport
       parentRoute: typeof ChatRoute
     }
-    '/_chat/project-graph': {
-      id: '/_chat/project-graph'
-      path: '/project-graph'
-      fullPath: '/project-graph'
-      preLoaderRoute: typeof ChatProjectGraphRouteImport
+    '/_chat/prompt-graph': {
+      id: '/_chat/prompt-graph'
+      path: '/prompt-graph'
+      fullPath: '/prompt-graph'
+      preLoaderRoute: typeof ChatPromptGraphRouteImport
       parentRoute: typeof ChatRoute
     }
     '/_chat/new': {
@@ -1029,7 +1029,7 @@ const ChatSettingsRouteWithChildren = ChatSettingsRoute._addFileChildren(
 interface ChatRouteChildren {
   ChatIssuesRoute: typeof ChatIssuesRoute
   ChatNewRoute: typeof ChatNewRoute
-  ChatProjectGraphRoute: typeof ChatProjectGraphRoute
+  ChatPromptGraphRoute: typeof ChatPromptGraphRoute
   ChatPullRequestsRoute: typeof ChatPullRequestsRoute
   ChatSettingsRoute: typeof ChatSettingsRouteWithChildren
   ChatUsageRoute: typeof ChatUsageRoute
@@ -1043,7 +1043,7 @@ interface ChatRouteChildren {
 const ChatRouteChildren: ChatRouteChildren = {
   ChatIssuesRoute: ChatIssuesRoute,
   ChatNewRoute: ChatNewRoute,
-  ChatProjectGraphRoute: ChatProjectGraphRoute,
+  ChatPromptGraphRoute: ChatPromptGraphRoute,
   ChatPullRequestsRoute: ChatPullRequestsRoute,
   ChatSettingsRoute: ChatSettingsRouteWithChildren,
   ChatUsageRoute: ChatUsageRoute,

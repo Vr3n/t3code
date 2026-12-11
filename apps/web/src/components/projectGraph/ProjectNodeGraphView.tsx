@@ -1,9 +1,16 @@
-import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { GitForkIcon, Maximize2Icon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
+import {
+  Maximize2Icon,
+  MinusIcon,
+  NetworkIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  SplitIcon,
+} from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
@@ -11,7 +18,6 @@ import {
   useState,
 } from "react";
 
-import { useHandleNewThread } from "~/hooks/useHandleNewThread";
 import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -22,7 +28,7 @@ import { ForkFromNodeDialog } from "./ForkFromNodeDialog";
 import { ProjectGraphChatPanel } from "./ProjectGraphChatPanel";
 import {
   buildEdgeBezierPath,
-  buildProjectGraph,
+  buildPromptGraph,
   GRAPH_NODE_HEIGHT,
   GRAPH_NODE_WIDTH,
   type ProjectGraphEdge,
@@ -76,12 +82,11 @@ function nodeStatusDotClass(thread: EnvironmentThreadShell): string {
   return "bg-muted-foreground/50";
 }
 
-export function ProjectNodeGraphView(props: {
-  readonly group: SidebarProjectSnapshot;
+export function PromptGraphView(props: {
+  readonly groups: ReadonlyArray<SidebarProjectSnapshot>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
 }) {
   const gt = useGT();
-  const { handleNewThread } = useHandleNewThread();
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -97,7 +102,7 @@ export function ProjectNodeGraphView(props: {
     readonly dropPosition: { readonly x: number; readonly y: number } | null;
   }>({ sourceThread: null, dropPosition: null });
 
-  const graph = buildProjectGraph(props.threads, positionOverrides);
+  const graph = buildPromptGraph(props.groups, props.threads, positionOverrides);
 
   const selectedNode = selectedNodeKey ? (graph.nodeByKey.get(selectedNodeKey) ?? null) : null;
   const selectedParentNode = selectedNode?.parentKey
@@ -153,8 +158,11 @@ export function ProjectNodeGraphView(props: {
   };
 
   const handleCanvasPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    if ((event.target as HTMLElement).closest("[data-graph-interactive]")) return;
+    const isMiddleButton = event.button === 1;
+    if (!isMiddleButton && event.button !== 0) return;
+    if (!isMiddleButton && (event.target as HTMLElement).closest("[data-graph-interactive]"))
+      return;
+    event.preventDefault();
     setSelectedEdgeId(null);
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragState({
@@ -188,15 +196,14 @@ export function ProjectNodeGraphView(props: {
   const startForkWire = (
     event: ReactPointerEvent<HTMLElement | SVGElement>,
     sourceNode: ProjectGraphNode,
-    side: "right" | "bottom" = "right",
   ) => {
     if (event.button !== 0) return;
     event.stopPropagation();
     canvasRef.current?.setPointerCapture(event.pointerId);
-    const sourcePort =
-      side === "right"
-        ? { x: sourceNode.x + sourceNode.width, y: sourceNode.y + sourceNode.height / 2 }
-        : { x: sourceNode.x + sourceNode.width / 2, y: sourceNode.y + sourceNode.height };
+    const sourcePort = {
+      x: sourceNode.x + sourceNode.width,
+      y: sourceNode.y + sourceNode.height / 2,
+    };
     const cursor = clientToCanvas(event.clientX, event.clientY);
     setDragState({
       kind: "fork-wire",
@@ -284,18 +291,17 @@ export function ProjectNodeGraphView(props: {
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-background px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <SidebarTrigger className="md:hidden" />
-          <ProjectFavicon
-            project={props.group}
-            fallbackProjects={groupIconFallbacks(props.group.memberProjects, props.group)}
-            className="size-4 shrink-0"
-          />
+          <div className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card text-muted-foreground">
+            <NetworkIcon className="size-3.5" aria-hidden />
+          </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-sm font-semibold text-foreground">
-                {props.group.displayName}
+                <T>Prompt graph</T>
               </h1>
               <span className="rounded-md border border-border/70 bg-muted/50 px-1.5 py-0.5 text-2xs font-medium text-muted-foreground tabular-nums">
-                {graph.nodes.length} <T>nodes</T> · {forkCount} <T>forks</T>
+                {graph.clusters.length} <T>projects</T> · {graph.nodes.length} <T>threads</T> ·{" "}
+                {forkCount} <T>forks</T>
               </span>
             </div>
           </div>
@@ -363,16 +369,6 @@ export function ProjectNodeGraphView(props: {
               <RotateCcwIcon className="size-3" aria-hidden />
             </SharedTooltipTrigger>
           </div>
-
-          <Button
-            size="xs"
-            onClick={() =>
-              void handleNewThread(scopeProjectRef(props.group.environmentId, props.group.id))
-            }
-          >
-            <PlusIcon className="size-3.5" aria-hidden />
-            <T>New thread</T>
-          </Button>
         </div>
       </header>
 
@@ -398,28 +394,19 @@ export function ProjectNodeGraphView(props: {
           {graph.nodes.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
               <div className="flex size-10 items-center justify-center rounded-xl border border-border/80 bg-card text-muted-foreground">
-                <GitForkIcon className="size-5" aria-hidden />
+                <NetworkIcon className="size-5" aria-hidden />
               </div>
               <div className="space-y-1">
                 <p className="text-sm font-medium text-foreground">
-                  <T>No threads in this project yet</T>
+                  <T>No prompt forks yet</T>
                 </p>
                 <p className="max-w-sm text-xs text-muted-foreground">
                   <T>
-                    Start a thread, then drag from any node edge to fork from a specific prompt or
-                    agent reply.
+                    Start a thread, then drag from a node&apos;s output socket to fork the
+                    conversation at a specific prompt or agent reply.
                   </T>
                 </p>
               </div>
-              <Button
-                size="sm"
-                onClick={() =>
-                  void handleNewThread(scopeProjectRef(props.group.environmentId, props.group.id))
-                }
-              >
-                <PlusIcon className="size-3.5" aria-hidden />
-                <T>New thread</T>
-              </Button>
             </div>
           ) : (
             <div
@@ -430,6 +417,35 @@ export function ProjectNodeGraphView(props: {
                 height: graph.bounds.height,
               }}
             >
+              {graph.clusters.map((cluster) => (
+                <div
+                  key={cluster.key}
+                  className="pointer-events-none absolute rounded-2xl border border-border/50 bg-muted/[0.06]"
+                  style={{
+                    left: cluster.x,
+                    top: cluster.y,
+                    width: cluster.width,
+                    height: cluster.height,
+                  }}
+                >
+                  <div className="flex h-11 items-center gap-2 px-3">
+                    <ProjectFavicon
+                      project={cluster.group}
+                      fallbackProjects={groupIconFallbacks(
+                        cluster.group.memberProjects,
+                        cluster.group,
+                      )}
+                      className="size-4 shrink-0"
+                    />
+                    <span className="min-w-0 truncate text-xs font-medium text-foreground">
+                      {cluster.group.displayName}
+                    </span>
+                    <span className="shrink-0 rounded-md border border-border/60 bg-card/70 px-1.5 py-0.5 text-2xs text-muted-foreground tabular-nums">
+                      {cluster.threadCount} <T>threads</T> · {cluster.forkCount} <T>forks</T>
+                    </span>
+                  </div>
+                </div>
+              ))}
               <svg
                 width={graph.bounds.width}
                 height={graph.bounds.height}
@@ -449,8 +465,6 @@ export function ProjectNodeGraphView(props: {
                     y: target.y + target.height / 2,
                   };
                   const pathD = buildEdgeBezierPath(start, end);
-                  const midX = (start.x + end.x) / 2;
-                  const midY = (start.y + end.y) / 2;
                   const isSelected = selectedEdgeId === edge.id;
 
                   return (
@@ -462,10 +476,6 @@ export function ProjectNodeGraphView(props: {
                         strokeWidth={18}
                         className="cursor-pointer"
                         onClick={() => handleEdgeClick(edge)}
-                        onPointerDown={(event) => {
-                          // Dragging directly from an edge branches a sibling fork from the same parent.
-                          if (event.shiftKey) startForkWire(event, source, "right");
-                        }}
                       />
                       <path
                         d={pathD}
@@ -474,33 +484,6 @@ export function ProjectNodeGraphView(props: {
                         strokeWidth={isSelected ? 2.5 : 1.75}
                         className="pointer-events-none transition-colors"
                       />
-                      <g
-                        transform={`translate(${midX}, ${midY})`}
-                        className="cursor-pointer"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setForkDialogState({
-                            sourceThread: source.thread,
-                            dropPosition: { x: target.x, y: target.y + GRAPH_NODE_HEIGHT + 32 },
-                          });
-                        }}
-                      >
-                        <circle
-                          r={11}
-                          className={cn(
-                            "fill-card stroke-border transition-colors hover:stroke-primary",
-                            isSelected && "stroke-primary",
-                          )}
-                          strokeWidth={1.5}
-                        />
-                        <text
-                          textAnchor="middle"
-                          dominantBaseline="central"
-                          className="fill-muted-foreground text-2xs font-medium select-none"
-                        >
-                          +
-                        </text>
-                      </g>
                     </g>
                   );
                 })}
@@ -558,7 +541,7 @@ export function ProjectNodeGraphView(props: {
                       </div>
                       {isFork ? (
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border/70 bg-muted/60 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground">
-                          <GitForkIcon className="size-2.5" aria-hidden />
+                          <SplitIcon className="size-2.5" aria-hidden />
                           <T>Fork</T>
                         </span>
                       ) : null}
@@ -571,63 +554,31 @@ export function ProjectNodeGraphView(props: {
                           ? ` · ${node.childKeys.length} ${node.childKeys.length === 1 ? "fork" : "forks"}`
                           : ""}
                       </span>
-
-                      <button
-                        type="button"
-                        data-graph-port
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setForkDialogState({
-                            sourceThread: node.thread,
-                            dropPosition: {
-                              x: node.x + GRAPH_NODE_WIDTH + 104,
-                              y: node.y + GRAPH_NODE_HEIGHT + 32,
-                            },
-                          });
-                        }}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium text-muted-foreground opacity-0 transition-opacity group-hover/node:opacity-100 hover:bg-accent hover:text-foreground"
-                      >
-                        <GitForkIcon className="size-3" aria-hidden />
-                        <T>Fork</T>
-                      </button>
                     </div>
 
-                    {/* Right edge drag-to-fork port */}
+                    {/* Input socket: where a fork's wire lands. */}
+                    <span
+                      aria-hidden
+                      className="absolute top-1/2 -left-1.5 size-3 -translate-y-1/2 rounded-full border border-border bg-background shadow-xs"
+                    />
+
+                    {/* Output socket: drag into empty space to fork at a prompt or reply. */}
                     <SharedTooltipTrigger
                       render={
                         <button
                           type="button"
                           data-graph-port
-                          aria-label={gt`Drag from edge to fork from ${node.thread.title}`}
-                          onPointerDown={(event) => startForkWire(event, node, "right")}
+                          aria-label={gt`Fork from a prompt or reply in ${node.thread.title}`}
+                          onPointerDown={(event) => startForkWire(event, node)}
                           className={cn(
-                            "absolute top-1/2 -right-2.5 flex size-5 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-xs transition-all hover:scale-110 hover:border-primary hover:bg-primary hover:text-primary-foreground",
-                            "opacity-75 group-hover/node:opacity-100",
+                            "absolute top-1/2 -right-2 size-4 -translate-y-1/2 cursor-crosshair rounded-full border-2 border-primary/70 bg-background shadow-xs transition-all",
+                            "hover:scale-125 hover:border-primary hover:bg-primary group-hover/node:border-primary",
                           )}
                         />
                       }
-                      label={gt`Drag from edge to fork from a reply`}
+                      label={gt`Drag to fork at a prompt or reply`}
                       side="left"
-                    >
-                      <GitForkIcon className="size-2.5" aria-hidden />
-                    </SharedTooltipTrigger>
-
-                    {/* Bottom edge drag-to-fork port */}
-                    <SharedTooltipTrigger
-                      render={
-                        <button
-                          type="button"
-                          data-graph-port
-                          aria-label={gt`Drag from bottom edge to fork from ${node.thread.title}`}
-                          onPointerDown={(event) => startForkWire(event, node, "bottom")}
-                          className="absolute -bottom-2.5 left-1/2 flex size-5 -translate-x-1/2 cursor-crosshair items-center justify-center rounded-full border border-border bg-card text-muted-foreground opacity-0 shadow-xs transition-all group-hover/node:opacity-100 hover:scale-110 hover:border-primary hover:bg-primary hover:text-primary-foreground"
-                        />
-                      }
-                      label={gt`Drag from edge to fork from a reply`}
-                      side="bottom"
-                    >
-                      <PlusIcon className="size-2.5" aria-hidden />
-                    </SharedTooltipTrigger>
+                    />
                   </div>
                 );
               })}
@@ -636,7 +587,10 @@ export function ProjectNodeGraphView(props: {
 
           {/* Subtle helper legend in bottom-left */}
           <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-border/70 bg-card/90 px-2.5 py-1.5 text-2xs text-muted-foreground backdrop-blur-xs">
-            <T>Click a node to view full chat · Drag a node edge to fork from any reply</T>
+            <T>
+              Click a node to open its chat · Drag from a node&apos;s output socket to fork at a
+              prompt or reply
+            </T>
           </div>
         </div>
 

@@ -2,6 +2,8 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isListedThreadLineage } from "@t3tools/contracts";
 
+import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+
 export const GRAPH_NODE_WIDTH = 284;
 export const GRAPH_NODE_HEIGHT = 116;
 const GRAPH_COL_GAP = 104;
@@ -194,4 +196,93 @@ export function buildEdgeBezierPath(
   const dx = Math.abs(target.x - source.x);
   const controlOffset = Math.max(48, Math.min(160, dx * 0.5));
   return `M ${source.x} ${source.y} C ${source.x + controlOffset} ${source.y}, ${target.x - controlOffset} ${target.y}, ${target.x} ${target.y}`;
+}
+
+export interface PromptGraphCluster {
+  readonly key: string;
+  readonly group: SidebarProjectSnapshot;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly threadCount: number;
+  readonly forkCount: number;
+}
+
+export interface PromptGraph extends ProjectGraph {
+  readonly clusters: ReadonlyArray<PromptGraphCluster>;
+}
+
+const CLUSTER_GAP = 44;
+const CLUSTER_HEADER_HEIGHT = 44;
+const CLUSTER_INSET = 16;
+const CLUSTER_START_Y = 40;
+
+function threadsForProject(
+  group: SidebarProjectSnapshot,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyArray<EnvironmentThreadShell> {
+  const refs = new Set(
+    group.memberProjectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
+  );
+  return threads.filter((thread) => refs.has(`${thread.environmentId}:${thread.projectId}`));
+}
+
+/**
+ * Lays every project's prompt tree out on one canvas, stacked top to bottom. Each project is a
+ * labeled cluster, so unrelated root threads never look like they share a conversation.
+ */
+export function buildPromptGraph(
+  groups: ReadonlyArray<SidebarProjectSnapshot>,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+  positionOverrides?: ReadonlyMap<string, { readonly x: number; readonly y: number }>,
+): PromptGraph {
+  const nodes: ProjectGraphNode[] = [];
+  const edges: ProjectGraphEdge[] = [];
+  const clusters: PromptGraphCluster[] = [];
+  let cursorY = CLUSTER_START_Y;
+  let maxWidth = 900;
+
+  for (const group of groups) {
+    const graph = buildProjectGraph(threadsForProject(group, threads));
+    if (graph.nodes.length === 0) continue;
+
+    const offsetX = CLUSTER_INSET;
+    const offsetY = cursorY + CLUSTER_HEADER_HEIGHT;
+    for (const node of graph.nodes) {
+      const override = positionOverrides?.get(node.key);
+      nodes.push({
+        ...node,
+        x: override?.x ?? node.x + offsetX,
+        y: override?.y ?? node.y + offsetY,
+      });
+    }
+    edges.push(...graph.edges);
+
+    const width = graph.bounds.width + CLUSTER_INSET * 2;
+    const height = graph.bounds.height + CLUSTER_HEADER_HEIGHT + CLUSTER_INSET;
+    clusters.push({
+      key: group.projectKey,
+      group,
+      x: CLUSTER_INSET,
+      y: cursorY,
+      width,
+      height,
+      threadCount: graph.nodes.length,
+      forkCount: graph.edges.filter((edge) => edge.isFork).length,
+    });
+    maxWidth = Math.max(maxWidth, width + CLUSTER_INSET * 2);
+    cursorY += height + CLUSTER_GAP;
+  }
+
+  return {
+    nodes,
+    nodeByKey: new Map(nodes.map((node) => [node.key, node] as const)),
+    edges,
+    clusters,
+    bounds: {
+      width: maxWidth,
+      height: Math.max(560, cursorY),
+    },
+  };
 }

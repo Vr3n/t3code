@@ -8,7 +8,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { BotIcon, CheckIcon, GitForkIcon, UserIcon } from "lucide-react";
+import { BotIcon, CheckIcon, SplitIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
 
 import { newThreadId } from "~/lib/utils";
@@ -223,8 +223,8 @@ export function ForkFromNodeDialog(props: {
         <DialogHeader>
           <DialogTitle>
             <span className="flex items-center gap-2">
-              <GitForkIcon className="size-4 text-primary" aria-hidden />
-              <T>Fork from conversation</T>
+              <SplitIcon className="size-4 text-primary" aria-hidden />
+              <T>Fork at a prompt or reply</T>
             </span>
           </DialogTitle>
           <DialogDescription>
@@ -309,7 +309,7 @@ export function ForkFromNodeDialog(props: {
             disabled={!activeEntry || submitting}
             onClick={() => void handleConfirm()}
           >
-            {submitting ? <Spinner size="xs" /> : <GitForkIcon className="size-3.5" aria-hidden />}
+            {submitting ? <Spinner size="xs" /> : <SplitIcon className="size-3.5" aria-hidden />}
             <T>Create fork</T>
           </Button>
         </DialogFooter>
