@@ -300,8 +300,10 @@ export function PromptGraphView(props: {
                 <T>Prompt graph</T>
               </h1>
               <span className="rounded-md border border-border/70 bg-muted/50 px-1.5 py-0.5 text-2xs font-medium text-muted-foreground tabular-nums">
-                {graph.clusters.length} <T>projects</T> · {graph.nodes.length} <T>threads</T> ·{" "}
-                {forkCount} <T>forks</T>
+                {graph.clusters.length}{" "}
+                {graph.clusters.length === 1 ? <T>project</T> : <T>projects</T>} ·{" "}
+                {graph.nodes.length} {graph.nodes.length === 1 ? <T>thread</T> : <T>threads</T>} ·{" "}
+                {forkCount} {forkCount === 1 ? <T>fork</T> : <T>forks</T>}
               </span>
             </div>
           </div>
@@ -441,7 +443,9 @@ export function PromptGraphView(props: {
                       {cluster.group.displayName}
                     </span>
                     <span className="shrink-0 rounded-md border border-border/60 bg-card/70 px-1.5 py-0.5 text-2xs text-muted-foreground tabular-nums">
-                      {cluster.threadCount} <T>threads</T> · {cluster.forkCount} <T>forks</T>
+                      {cluster.threadCount}{" "}
+                      {cluster.threadCount === 1 ? <T>thread</T> : <T>threads</T>} ·{" "}
+                      {cluster.forkCount} {cluster.forkCount === 1 ? <T>fork</T> : <T>forks</T>}
                     </span>
                   </div>
                 </div>
