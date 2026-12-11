@@ -3,7 +3,8 @@ internal import UIKit
 
 /// apps/mobile's swipe-dismissed toast (components/ui/Toast.tsx on iOS): a 28 pt glass capsule
 /// with a checkmark, a semibold footnote message and a compact action button, 8 pt above the
-/// host screen's bottom safe area, which already clears the tab bar.
+/// host screen's bottom safe area, which already clears the tab bar. With a sidebar showing it
+/// stays inside the sidebar column.
 @MainActor
 final class ToastView: UIVisualEffectView {
   private static weak var current: ToastView?
@@ -35,6 +36,29 @@ final class ToastView: UIVisualEffectView {
       toast.transform = .identity
     }
     UIAccessibility.post(notification: .announcement, argument: message)
+  }
+
+  /// The visible sidebar screen when the window shows a split view's sidebar, like apps/mobile's
+  /// notice over its thread list; otherwise the top screen.
+  static func host(over top: UIViewController) -> UIView? {
+    guard top.presentingViewController == nil else { return top.view }
+    return sidebarScreenView(in: top) ?? top.view
+  }
+
+  private static func sidebarScreenView(in controller: UIViewController) -> UIView? {
+    if let split = controller as? UISplitViewController {
+      guard !split.isCollapsed, split.displayMode != .secondaryOnly,
+        let primary = split.viewController(for: .primary)
+      else { return nil }
+      return ((primary as? UINavigationController)?.topViewController ?? primary).viewIfLoaded
+    }
+    if let tabs = controller as? UITabBarController {
+      return tabs.selectedViewController.flatMap(sidebarScreenView(in:))
+    }
+    for child in controller.children {
+      if let found = sidebarScreenView(in: child) { return found }
+    }
+    return nil
   }
 
   static func hide() {
