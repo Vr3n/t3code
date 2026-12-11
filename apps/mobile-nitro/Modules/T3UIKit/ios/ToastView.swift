@@ -3,8 +3,8 @@ internal import UIKit
 
 /// apps/mobile's swipe-dismissed toast (components/ui/Toast.tsx on iOS): a 28 pt glass capsule
 /// with a checkmark, a semibold footnote message and a compact action button, 8 pt above the
-/// host screen's bottom safe area, which already clears the tab bar. With a sidebar showing it
-/// stays inside the sidebar column.
+/// host screen's bottom safe area (which already clears the tab bar) and its bottom toolbar. With a
+/// sidebar showing it stays inside the sidebar column.
 @MainActor
 final class ToastView: UIVisualEffectView {
   private static weak var current: ToastView?
@@ -20,14 +20,30 @@ final class ToastView: UIVisualEffectView {
     let toast = ToastView(
       message: message, actionTitle: actionTitle, onAction: onAction, onDismiss: onDismiss)
     host.addSubview(toast)
-    let phone = host.traitCollection.userInterfaceIdiom == .phone
-    NSLayoutConstraint.activate([
+    // apps/mobile's deviceType "phone": the Duo and iPad use even 20 pt insets.
+    let phone = host.traitCollection.userInterfaceIdiom == .phone && !ComposeTab.isDuoDevice
+    let resting = toast.bottomAnchor.constraint(
+      equalTo: host.safeAreaLayoutGuide.bottomAnchor, constant: -8)
+    resting.priority = .defaultHigh
+    var constraints = [
       toast.leadingAnchor.constraint(
         equalTo: host.safeAreaLayoutGuide.leadingAnchor, constant: phone ? 29 : 20),
       toast.trailingAnchor.constraint(
         equalTo: host.safeAreaLayoutGuide.trailingAnchor, constant: phone ? -23 : -20),
-      toast.bottomAnchor.constraint(equalTo: host.safeAreaLayoutGuide.bottomAnchor, constant: -8),
-    ])
+      toast.bottomAnchor.constraint(
+        lessThanOrEqualTo: host.safeAreaLayoutGuide.bottomAnchor, constant: -8),
+      resting,
+    ]
+    // iOS 26's glass toolbar (the Duo sidebar's search) floats over the safe area instead of
+    // shrinking it; apps/mobile sits the notice 8 pt above that toolbar.
+    if let navigation = (host.next as? UIViewController)?.navigationController,
+      !navigation.isToolbarHidden
+    {
+      constraints.append(
+        toast.bottomAnchor.constraint(
+          lessThanOrEqualTo: navigation.toolbar.topAnchor, constant: -8))
+    }
+    NSLayoutConstraint.activate(constraints)
     current = toast
     toast.alpha = 0
     toast.transform = CGAffineTransform(translationX: 0, y: 12)
