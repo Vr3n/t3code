@@ -856,7 +856,7 @@ export function Composer(props: {
     const context: OrchestrationMessageContext | undefined =
       records.length > 0 ? { version: 1, records } : undefined;
     if (props.onSend) {
-      // The text and focus stay until the thread replaces this screen, whose composer reads the
+      // The text stays until the receiver leaves this screen; the thread's composer reads the
       // stored draft, so only that clears. Held until it answers, so a running upload finishes.
       clearComposerDraft(composerKey);
       const failure = await props.onSend(text, sending, context);
