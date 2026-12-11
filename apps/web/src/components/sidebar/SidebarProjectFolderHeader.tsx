@@ -2,7 +2,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { ContextMenuSource } from "@t3tools/contracts";
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, GitForkIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
 
@@ -45,6 +45,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
+  onOpenGraph: (group: SidebarProjectSnapshot) => void;
   onContextMenu: (
     group: SidebarProjectSnapshot,
     position: { x: number; y: number },
@@ -127,7 +128,27 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         />
       </button>
       {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
-      <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+      <span className="absolute inset-y-0 right-6 flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+        <SharedTooltipTrigger
+          render={
+            <Button
+              data-sidebar-action-for={`${rowId}:graph`}
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={gt`Node graph for ${{ project: group.displayName }}`}
+              onClick={() => props.onOpenGraph(group)}
+            />
+          }
+          label={
+            <>
+              <T>
+                Node graph for <Var>{group.displayName}</Var>
+              </T>
+            </>
+          }
+        >
+          <GitForkIcon className="size-3.5" aria-hidden />
+        </SharedTooltipTrigger>
         <SharedTooltipTrigger
           render={
             <Button
